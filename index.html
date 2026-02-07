@@ -2,13 +2,17 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>Mini Geometry Dash</title>
+<title>Geometry Dash Clone - Level 1</title>
 <style>
-    body { margin: 0; background: #222; overflow: hidden; }
-    canvas { display: block; margin: 0 auto; background: #333; }
+    body { margin:0; overflow:hidden; background:#222; font-family:sans-serif; }
+    canvas { display:block; margin:0 auto; background:#333; }
+    #progress { position:absolute; top:10px; left:10px; color:#fff; font-size:18px; }
+    #level { position:absolute; top:10px; right:10px; color:#fff; font-size:18px; }
 </style>
 </head>
 <body>
+<div id="progress">Progress: 0%</div>
+<div id="level">Level 1</div>
 <canvas id="game"></canvas>
 <script>
 const canvas = document.getElementById('game');
@@ -17,73 +21,124 @@ const ctx = canvas.getContext('2d');
 canvas.width = 800;
 canvas.height = 400;
 
-let cube = { x: 50, y: 300, size: 30, dy: 0, gravity: 0.8, jump: -15, onGround: false };
+// ======= GAME VARIABLES =======
+let cube = { x:50, y:300, size:30, dy:0, gravity:0.8, jump:-15, onGround:true, mode:'cube' };
 let obstacles = [];
+let portals = [];
 let speed = 5;
 let score = 0;
 let gameOver = false;
+let progress = 0;
+let levelLength = 4000; // distance to finish level
+let distance = 0;
+let UFO = false;
 
-// Jump on key press
+// ======= INPUT =======
 document.addEventListener('keydown', e => {
-    if (e.code === 'Space' && cube.onGround) {
-        cube.dy = cube.jump;
-        cube.onGround = false;
+    if(e.code === 'Space'){
+        if(cube.mode === 'cube' && cube.onGround){
+            cube.dy = cube.jump;
+            cube.onGround = false;
+        } else if(cube.mode === 'UFO'){
+            cube.dy = -7; // UFO flies upward
+        }
     }
 });
 
-// Generate obstacles
-function spawnObstacle() {
-    let height = Math.random() * 50 + 20;
-    obstacles.push({ x: canvas.width, y: canvas.height - height, width: 20, height: height });
+// ======= SPAWN OBSTACLES =======
+function spawnObstacle(x, y, w, h){
+    obstacles.push({x,y,w,h});
 }
 
-// Game loop
-function update() {
-    if (gameOver) return;
+function spawnPortal(x, type){
+    portals.push({x,type,triggered:false});
+}
 
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+// ======= LEVEL DESIGN =======
+for(let i=300;i<levelLength;i+=200){
+    let h = Math.random()*50+20;
+    spawnObstacle(i, canvas.height-h, 20, h);
+}
 
-    // Cube physics
-    cube.dy += cube.gravity;
-    cube.y += cube.dy;
+// Portal at 50%
+spawnPortal(levelLength/2, 'UFO');
 
-    if (cube.y + cube.size > canvas.height) {
-        cube.y = canvas.height - cube.size;
-        cube.dy = 0;
-        cube.onGround = true;
+// Finish line
+spawnPortal(levelLength-100, 'END');
+
+// ======= GAME LOOP =======
+function update(){
+    if(gameOver) return;
+
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+    // ======= CUBE PHYSICS =======
+    if(cube.mode==='cube'){
+        cube.dy += cube.gravity;
+        cube.y += cube.dy;
+        if(cube.y + cube.size > canvas.height){
+            cube.y = canvas.height - cube.size;
+            cube.dy = 0;
+            cube.onGround = true;
+        }
+    } else if(cube.mode==='UFO'){
+        cube.dy += 0.5; // UFO gravity
+        cube.y += cube.dy;
+        if(cube.y < 0) cube.y=0;
+        if(cube.y + cube.size > canvas.height) cube.y=canvas.height-cube.size;
     }
 
-    // Draw cube
+    // ======= DRAW CUBE =======
     ctx.fillStyle = '#4caf50';
     ctx.fillRect(cube.x, cube.y, cube.size, cube.size);
 
-    // Move obstacles
-    for (let i = 0; i < obstacles.length; i++) {
+    // ======= MOVE OBSTACLES =======
+    for(let i=0;i<obstacles.length;i++){
         obstacles[i].x -= speed;
         ctx.fillStyle = '#f44336';
-        ctx.fillRect(obstacles[i].x, obstacles[i].y, obstacles[i].width, obstacles[i].height);
+        ctx.fillRect(obstacles[i].x, obstacles[i].y, obstacles[i].w, obstacles[i].h);
 
-        // Collision detection
-        if (
-            cube.x < obstacles[i].x + obstacles[i].width &&
-            cube.x + cube.size > obstacles[i].x &&
-            cube.y < obstacles[i].y + obstacles[i].height &&
-            cube.y + cube.size > obstacles[i].y
-        ) {
-            gameOver = true;
-            alert('Game Over! Score: ' + score);
-            location.reload();
+        // Collision
+        if(cube.x < obstacles[i].x + obstacles[i].w &&
+           cube.x + cube.size > obstacles[i].x &&
+           cube.y < obstacles[i].y + obstacles[i].h &&
+           cube.y + cube.size > obstacles[i].y){
+               gameOver = true;
+               alert('Game Over! Score: '+score);
+               location.reload();
         }
     }
 
-    // Spawn new obstacles
-    if (Math.random() < 0.01) spawnObstacle();
+    // ======= PORTALS =======
+    for(let i=0;i<portals.length;i++){
+        let p = portals[i];
+        if(!p.triggered && cube.x + cube.size > p.x){
+            p.triggered = true;
+            if(p.type==='UFO'){
+                cube.mode = 'UFO';
+                cube.dy = 0;
+            } else if(p.type==='END'){
+                alert('Level Complete! Score: '+score);
+                location.reload();
+            }
+        }
+        // Draw portal
+        ctx.beginPath();
+        ctx.arc(p.x-cube.x+cube.x, canvas.height-50, 15, 0, Math.PI*2);
+        ctx.fillStyle = (p.type==='UFO')?'#00f':'#ff0';
+        ctx.fill();
+    }
 
-    // Score
+    // ======= UPDATE DISTANCE & PROGRESS =======
+    distance += speed;
+    progress = Math.min(100, Math.floor(distance/levelLength*100));
+    document.getElementById('progress').innerText = 'Progress: '+progress+'%';
+
+    // ======= SCORE =======
     score++;
-    ctx.fillStyle = '#fff';
-    ctx.font = '20px Arial';
-    ctx.fillText('Score: ' + score, 10, 30);
+    ctx.fillStyle='#fff';
+    ctx.font='20px Arial';
+    ctx.fillText('Score: '+score,10,50);
 
     requestAnimationFrame(update);
 }
@@ -92,3 +147,4 @@ update();
 </script>
 </body>
 </html>
+
